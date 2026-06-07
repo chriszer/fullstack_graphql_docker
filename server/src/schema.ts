@@ -47,10 +47,17 @@ input AddReviewInput{
     authorId: ID!
 }
 
+input UpdateReviewInput{
+    rating: Int
+    content: String
+}
+
 type Mutation{
     addGame(game:AddGameInput!): Game!
     updateGame(id:ID!, edits: UpdateGameInput!):Game!
     deleteGame(id:ID!): Game!
     addReview(review:AddReviewInput!): Review!
+    updateReview(id: ID!, edits: UpdateReviewInput!): Review!
+    deleteReview(id: ID!): Review!
 }
 `;

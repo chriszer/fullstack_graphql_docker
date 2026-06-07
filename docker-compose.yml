@@ -1,15 +1,55 @@
 services:
   db:
     image: postgres:16
+    container_name: gamereviews-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: gamer
       POSTGRES_PASSWORD: gamerpass
       POSTGRES_DB: gamereviews
     ports:
+      # Exposed on 5433 so it doesn't clash with a local Postgres on 5432.
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gamer -d gamereviews"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  server:
+    build: ./server
+    container_name: gamereviews-server
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://gamer:gamerpass@db:5432/gamereviews?schema=public
+      PORT: "4000"
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./server/src:/app/src
+      - ./server/prisma:/app/prisma
+    depends_on:
+      db:
+        condition: service_healthy
+
+  client:
+    build: ./client
+    container_name: gamereviews-client
+    restart: unless-stopped
+    environment:
+      # Browser runs on your machine, so it reaches the API via localhost.
+      VITE_GRAPHQL_URL: http://localhost:4000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./client/src:/app/src
+      - ./client/index.html:/app/index.html
+      - ./client/vite.config.ts:/app/vite.config.ts
+    depends_on:
+      - server
 
 volumes:
   pgdata:

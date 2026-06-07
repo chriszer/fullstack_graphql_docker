@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { handlePrisma } from "./errors";
 import type { Context } from "./loaders";
 
 export const resolvers = {
@@ -36,24 +37,29 @@ export const resolvers = {
       _parent: unknown,
       args: { game: { title: string; platform: string[] } },
     ) => prisma.game.create({ data: args.game }),
+
     updateGame: (
       _parent: unknown,
       args: { id: string; edits: { title?: string; platform?: string[] } },
     ) =>
-      prisma.game.update({
-        where: { id: Number(args.id) },
-        data: args.edits,
-      }),
+      handlePrisma(
+        () =>
+          prisma.game.update({
+            where: { id: Number(args.id) },
+            data: args.edits,
+          }),
+        "Game not found",
+      ),
 
     deleteGame: async (_parent: unknown, args: { id: string }) => {
       const id = Number(args.id);
-      // A game's reviews reference it via a FK (onDelete: Restrict by default),
-      // so we must remove dependent reviews first. $transaction makes it atomic.
-      const [, deletedGame] = await prisma.$transaction([
-        prisma.review.deleteMany({ where: { gameId: id } }),
-        prisma.game.delete({ where: { id } }),
-      ]);
-      return deletedGame;
+      return handlePrisma(async () => {
+        const [, deletedGame] = await prisma.$transaction([
+          prisma.review.deleteMany({ where: { gameId: id } }),
+          prisma.game.delete({ where: { id } }),
+        ]);
+        return deletedGame;
+      }, "Game not found");
     },
 
     addReview: (
@@ -67,13 +73,36 @@ export const resolvers = {
         };
       },
     ) =>
-      prisma.review.create({
-        data: {
-          rating: args.review.rating,
-          content: args.review.content,
-          gameId: Number(args.review.gameId),
-          authorId: Number(args.review.authorId),
-        },
-      }),
+      handlePrisma(
+        () =>
+          prisma.review.create({
+            data: {
+              rating: args.review.rating,
+              content: args.review.content,
+              gameId: Number(args.review.gameId),
+              authorId: Number(args.review.authorId),
+            },
+          }),
+        "Game or author not found",
+      ),
+
+    updateReview: (
+      _parent: unknown,
+      args: { id: string; edits: { rating?: number; content?: string } },
+    ) =>
+      handlePrisma(
+        () =>
+          prisma.review.update({
+            where: { id: Number(args.id) },
+            data: args.edits,
+          }),
+        "Review not found",
+      ),
+
+    deleteReview: (_parent: unknown, args: { id: string }) =>
+      handlePrisma(
+        () => prisma.review.delete({ where: { id: Number(args.id) } }),
+        "Review not found",
+      ),
   },
 };
